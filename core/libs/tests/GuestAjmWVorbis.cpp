@@ -137,6 +137,7 @@ void TestSetupPacketValidation() {
     std::uint8_t output[64]{};
     const WVorbisSetupPacketParameter valid{sizeof(WVorbisSetupPacketParameter), 2, 0, input, sizeof(input), output, sizeof(output), 0x5A5A};
     Require(sceAjmDecWVorbisCreateSetupPacket(nullptr) == InvalidParameter, "a null setup packet parameter is refused");
+    Require(sceAjmDecWVorbisCreateSetupPacket(reinterpret_cast<WVorbisSetupPacketParameter*>(0x10)) == InvalidParameter, "an unreadable setup packet parameter is refused");
     auto param = valid;
     param.size = 0x30;
     param.channels = -1;
