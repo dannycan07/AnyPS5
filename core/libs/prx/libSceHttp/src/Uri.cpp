@@ -277,10 +277,10 @@ int APS5_VABI sceHttpUriBuild(char* out, size_t* requiredSize, size_t capacity, 
     if (option & URI_BUILD_WITH_QUERY) uri.append(field(element->query, URI_MAX_LENGTH));
     if (option & URI_BUILD_WITH_FRAGMENT) uri.append(field(element->fragment, URI_MAX_LENGTH));
     const size_t size = uri.size() + 1 + ((option & URI_BUILD_WITH_SCHEME) && element->scheme && scheme.empty());
-    if (requiredSize) *requiredSize = size;
+    if (requiredSize && !GuestCopyOut_nid_no_patch(requiredSize, &size, sizeof(size))) return ERROR_INVALID_VALUE;
     if (!out) return 0;
     if (capacity < size) return ERROR_OUT_OF_MEMORY;
-    std::memcpy(out, uri.c_str(), uri.size() + 1);
+    if (!GuestCopyOut_nid_no_patch(out, uri.c_str(), uri.size() + 1)) return ERROR_INVALID_VALUE;
     return 0;
 }
 

@@ -63,5 +63,21 @@ int main() {
     Require(errno == 71);
     std::size_t copiedRequired = 0;
     Require(sceHttpUriCopy(nullptr, &source, nullptr, 0, &copiedRequired) == 0 && copiedRequired == 16);
+    SceHttpUriElement buildSource{};
+    buildSource.scheme = const_cast<char*>("http");
+    buildSource.hostname = const_cast<char*>("example.com");
+    buildSource.path = const_cast<char*>("/a");
+    constexpr std::uint32_t buildAll = 0x7F;
+    std::size_t buildRequired = 0;
+    char built[64]{};
+    errno = 71;
+    Require(sceHttpUriBuild(nullptr, reinterpret_cast<std::size_t*>(0x10), 0, &buildSource, buildAll) == invalidValue);
+    Require(errno == 71);
+    errno = 71;
+    Require(sceHttpUriBuild(reinterpret_cast<char*>(0x10), &buildRequired, sizeof(built), &buildSource, buildAll) == invalidValue);
+    Require(errno == 71);
+    Require(buildRequired == std::strlen("http://example.com/a") + 1);
+    Require(sceHttpUriBuild(built, &buildRequired, sizeof(built), &buildSource, buildAll) == 0);
+    Require(std::string(built) == "http://example.com/a");
     return 0;
 }
