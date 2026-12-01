@@ -62,6 +62,12 @@ int main() {
     ScePsmMonoGcWbarrierGenericStore(&slot, &array);
     Require(slot == &array, "write barrier store");
 
+    Require(ScePsmMonoStringLength(reinterpret_cast<void*>(0x10)) == 0, "unreadable string length");
+    Require(ScePsmMonoArrayLength(reinterpret_cast<void*>(0x10)) == 0, "unreadable array length");
+    Require(ScePsmMonoStringToUtf8(reinterpret_cast<void*>(0x10)) == nullptr, "unreadable string utf8");
+    ScePsmMonoGcWbarrierGenericStore(reinterpret_cast<void*>(0x10), &array);
+    ScePsmMonoGcWbarrierGenericStore(nullptr, &array);
+
     std::puts("Psm Mono object tests passed");
     return 0;
 }

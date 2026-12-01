@@ -5,10 +5,12 @@
 #include <cstddef>
 #include "SceTypes.hpp"
 #include "prx/libc/include/General.hpp"
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <new>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -26,8 +28,10 @@ char* APS5_VABI ScePsmMonoArrayAddrWithSize(void* array, int size, std::uintptr_
 }
 
 std::uintptr_t APS5_VABI ScePsmMonoArrayLength(const void* array) {
-    std::uint32_t length;
-    std::memcpy(&length, static_cast<const char*>(array) + kMonoArrayLengthOffset, sizeof(length));
+    std::uint32_t length = 0;
+    const int savedErrno = errno;
+    if (array == nullptr || !GuestCopyIn_nid_no_patch(&length, static_cast<const char*>(array) + kMonoArrayLengthOffset, sizeof(length))) length = 0;
+    errno = savedErrno;
     return length;
 }
 
@@ -41,7 +45,9 @@ void APS5_VABI ScePsmMonoFree(void* memory) {
 }
 
 void APS5_VABI ScePsmMonoGcWbarrierGenericStore(void* slot, void* value) {
-    std::memcpy(slot, &value, sizeof(value));
+    const int savedErrno = errno;
+    if (slot != nullptr) GuestCopyOut_nid_no_patch(slot, &value, sizeof(value));
+    errno = savedErrno;
 }
 
 std::uint16_t* APS5_VABI ScePsmMonoStringChars(void* string) {
@@ -54,8 +60,10 @@ int APS5_VABI ScePsmMonoStringFromUtf16() {
 }
 
 int APS5_VABI ScePsmMonoStringLength(const void* string) {
-    std::int32_t length;
-    std::memcpy(&length, static_cast<const char*>(string) + kMonoStringLengthOffset, sizeof(length));
+    std::int32_t length = 0;
+    const int savedErrno = errno;
+    if (string == nullptr || !GuestCopyIn_nid_no_patch(&length, static_cast<const char*>(string) + kMonoStringLengthOffset, sizeof(length))) length = 0;
+    errno = savedErrno;
     return length;
 }
 
@@ -71,8 +79,19 @@ int APS5_VABI ScePsmMonoStringNewWrapper() {
 
 char* APS5_VABI ScePsmMonoStringToUtf8(void* string) {
     if (string == nullptr) return nullptr;
-    const int length = ScePsmMonoStringLength(string);
-    const std::uint16_t* chars = ScePsmMonoStringChars(string);
+    const int savedErrno = errno;
+    std::int32_t length = 0;
+    if (!GuestCopyIn_nid_no_patch(&length, static_cast<const char*>(string) + kMonoStringLengthOffset, sizeof(length))) {
+        errno = savedErrno;
+        return nullptr;
+    }
+    std::vector<std::uint16_t> units(length > 0 ? static_cast<std::size_t>(length) : 0);
+    if (!units.empty() && !GuestCopyIn_nid_no_patch(units.data(), static_cast<const char*>(string) + kMonoStringCharsOffset, units.size() * sizeof(std::uint16_t))) {
+        errno = savedErrno;
+        return nullptr;
+    }
+    errno = savedErrno;
+    const std::uint16_t* chars = units.data();
     std::string utf8;
     for (int i = 0; i < length; ++i) {
         std::uint32_t c = chars[i];
