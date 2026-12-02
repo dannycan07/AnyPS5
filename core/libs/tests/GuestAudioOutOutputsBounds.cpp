@@ -2,6 +2,7 @@
 #include "SceTypes.hpp"
 #include "prx/libc/include/Shutdown.hpp"
 #include <array>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
@@ -42,6 +43,11 @@ static void TestParameterValidation() {
 
     AudioOutOutputParam dummy{1, nullptr};
     Require(sceAudioOutOutputs(&dummy, 0) == errorInvalidParam);
+
+    errno = 71;
+    Require(sceAudioOutOutputs(reinterpret_cast<AudioOutOutputParam*>(0x10), 1) == errorInvalidParam);
+    Require(errno == 71);
+    Require(sceAudioOutOutputs(reinterpret_cast<AudioOutOutputParam*>(0x10), 32) == errorInvalidParam);
 }
 
 static void TestInvalidAndUnopenedHandles() {

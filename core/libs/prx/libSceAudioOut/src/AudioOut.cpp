@@ -633,10 +633,20 @@ int APS5_VABI sceAudioOutOutputs(AudioOutOutputParam* param, std::uint32_t num) 
         return -2144993276;
     }
 
+    std::vector<AudioOutOutputParam> guestParams;
+    for (std::uint32_t i = 0; i < num; ++i) {
+        AudioOutOutputParam entry;
+        const int savedErrno = errno;
+        const bool copied = GuestCopyIn_nid_no_patch(&entry, param + i, sizeof(entry));
+        errno = savedErrno;
+        if (!copied) return -2144993276;
+        guestParams.push_back(entry);
+    }
+
     std::array<bool, PORTS_MAX> selected{};
     for (std::uint32_t i = 0; i < num; ++i) {
-        if (param[i].handle <= 0 || param[i].handle > PORTS_MAX) return -2144993277;
-        selected[param[i].handle - 1] = true;
+        if (guestParams[i].handle <= 0 || guestParams[i].handle > PORTS_MAX) return -2144993277;
+        selected[guestParams[i].handle - 1] = true;
     }
     std::array<std::unique_lock<std::mutex>, PORTS_MAX> outputLocks;
     for (int index = 0; index < PORTS_MAX; ++index) {
@@ -645,26 +655,26 @@ int APS5_VABI sceAudioOutOutputs(AudioOutOutputParam* param, std::uint32_t num) 
     std::unique_lock<std::mutex> lock(g_mutex);
 
     for (std::uint32_t i = 0; i < num; i++) {
-        if (getPort(param[i].handle) == nullptr) {
+        if (getPort(guestParams[i].handle) == nullptr) {
             return -2144993277;
         }
     }
 
-    Port& first = *getPort(param[0].handle);
+    Port& first = *getPort(guestParams[0].handle);
     std::chrono::steady_clock::time_point reopenDeadline{};
     for (std::uint32_t i = 0; i < num; i++) {
-        Port& port = *getPort(param[i].handle);
+        Port& port = *getPort(guestParams[i].handle);
         reopenStoppedDevice(port, lock, reopenDeadline);
         if (port.device == 0) {
-            outputVirtualPort(port, param[i].ptr, lock);
+            outputVirtualPort(port, guestParams[i].ptr, lock);
         } else {
-            queueAudio(port, param[i].ptr, lock);
+            queueAudio(port, guestParams[i].ptr, lock);
         }
     }
 
     const std::uint64_t done = sceKernelGetProcessTime();
     for (std::uint32_t i = 0; i < num; i++) {
-        if (param[i].ptr != nullptr) getPort(param[i].handle)->lastDataOutputTime = done;
+        if (guestParams[i].ptr != nullptr) getPort(guestParams[i].handle)->lastDataOutputTime = done;
     }
 
     return static_cast<int>(first.samplesNum);
