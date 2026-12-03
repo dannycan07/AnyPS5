@@ -498,8 +498,13 @@ int APS5_VABI sceHttpParseResponseHeader(const char* header, std::size_t headerL
     if (!header) return invalidResponse;
     if (!fieldStr || !fieldValue || !valueLen) return invalidValue;
 
-    std::size_t fieldLen = 0;
-    while (fieldLen < 0xfff && fieldStr[fieldLen] != '\0') ++fieldLen;
+    const int savedErrno = errno;
+    const bool outputsWritable = GuestWritable_nid_no_patch(fieldValue, sizeof(*fieldValue)) && GuestWritable_nid_no_patch(valueLen, sizeof(*valueLen));
+    std::string field;
+    const bool fieldReadable = outputsWritable && HttpGuest::CopyText(fieldStr, 0xfff, field);
+    errno = savedErrno;
+    if (!fieldReadable) return invalidValue;
+    const std::size_t fieldLen = field.size();
     const std::string_view input(header, headerLen);
     const auto isSpace = [](char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
     const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
@@ -508,7 +513,7 @@ int APS5_VABI sceHttpParseResponseHeader(const char* header, std::size_t headerL
     while (start < headerLen) {
         if (!isSpace(input[start]) && fieldLen < headerLen - start && input[start + fieldLen] == ':') {
             std::size_t i = 0;
-            while (i < fieldLen && lower(input[start + i]) == lower(fieldStr[i])) ++i;
+            while (i < fieldLen && lower(input[start + i]) == lower(field[i])) ++i;
             if (i == fieldLen) {
                 start += fieldLen + 1;
                 found = true;
@@ -522,11 +527,13 @@ int APS5_VABI sceHttpParseResponseHeader(const char* header, std::size_t headerL
     if (!found) return notFound;
 
     const auto continues = [&input, headerLen](std::size_t next) { return next < headerLen && (input[next] == ' ' || input[next] == '\t'); };
-    const auto empty = [fieldValue, valueLen] {
-        *fieldValue = nullptr;
-        *valueLen = 0;
-        return 0;
+    const auto store = [fieldValue, valueLen](const char* value, std::size_t length) {
+        const int errnoBefore = errno;
+        const bool stored = HttpGuest::Store(fieldValue, value) && HttpGuest::Store(valueLen, length);
+        errno = errnoBefore;
+        return stored;
     };
+    const auto empty = [&store, invalidValue] { return store(nullptr, 0) ? 0 : invalidValue; };
     while (start < headerLen) {
         const std::size_t lineFeed = input[start] == '\r' && start + 1 < headerLen && input[start + 1] == '\n' ? start + 1 : start;
         if (input[lineFeed] == '\n') {
@@ -554,8 +561,7 @@ int APS5_VABI sceHttpParseResponseHeader(const char* header, std::size_t headerL
     if (end > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
         throw std::out_of_range("sceHttpParseResponseHeader: value end exceeds int");
     }
-    *fieldValue = header + start;
-    *valueLen = end - start;
+    if (!store(header + start, end - start)) return invalidValue;
     return static_cast<int>(end);
 }
 

@@ -107,6 +107,10 @@ int main() {
     Require(sceHttpParseResponseHeader("X: yes", 6, "Longer-Field", &value, &length) == notFound);
     Require(sceHttpParseResponseHeader("X: yes", 6, "X:", &value, &length) == notFound);
     Require(value == marker && length == 456);
+    Require(sceHttpParseResponseHeader("X: yes", 6, reinterpret_cast<const char*>(0x10), &value, &length) == invalidValue);
+    Require(sceHttpParseResponseHeader("X: yes", 6, "X", reinterpret_cast<const char**>(0x10), &length) == invalidValue);
+    Require(sceHttpParseResponseHeader("X: yes", 6, "X", &value, reinterpret_cast<std::size_t*>(0x10)) == invalidValue);
+    Require(value == marker && length == 456);
 
     std::string field(0xfff, 'A');
     std::string header = field + ": value\n";
