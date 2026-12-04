@@ -363,25 +363,30 @@ int APS5_VABI sceHttpUriUnescape(char* out, size_t* requiredSize, size_t capacit
 
 int APS5_VABI sceHttpUriMerge(char* merged_url, const char* url, const char* relative_uri, size_t* require, size_t prepare, uint32_t option) {
     if (option != 0 || !url || !relative_uri) return ERROR_INVALID_VALUE;
+    std::string urlCopy;
+    std::string relativeCopy;
+    if (!CopyGuestCString(url, urlCopy) || !CopyGuestCString(relative_uri, relativeCopy)) return ERROR_INVALID_VALUE;
 
     UriParts base;
-    if (const int result = parseUri(url, base); result != 0) return result;
-    const bool relativeOpaque = isOpaque(relative_uri);
+    if (const int result = parseUri(urlCopy, base); result != 0) return result;
+    const bool relativeOpaque = isOpaque(relativeCopy);
     if (UriParts relative; !relativeOpaque) {
-        if (const int result = parseUri(relative_uri, relative); result != 0) return result;
+        if (const int result = parseUri(relativeCopy, relative); result != 0) return result;
     }
 
-    const size_t urlLength = strnlen(url, URI_MAX_LENGTH);
-    const size_t relativeLength = strnlen(relative_uri, URI_MAX_LENGTH);
+    const size_t urlLength = std::min(urlCopy.size(), URI_MAX_LENGTH);
+    const size_t relativeLength = std::min(relativeCopy.size(), URI_MAX_LENGTH);
     const size_t size = poolSize(base) + 2 + (urlLength + relativeLength) * 2;
-    if (require) *require = size;
+    if (require && !GuestCopyOut_nid_no_patch(require, &size, sizeof(size))) return ERROR_INVALID_VALUE;
     if (!merged_url) return 0;
     if (prepare < size) return ERROR_OUT_OF_MEMORY;
 
     if (!relativeOpaque) {
-        std::strncpy(merged_url, relative_uri, size);
-        merged_url[size - 1] = '\0';
-        if (require) *require = relativeLength + 1;
+        std::string padded(size, '\0');
+        padded.replace(0, std::min(relativeCopy.size(), size - 1), relativeCopy, 0, std::min(relativeCopy.size(), size - 1));
+        if (!GuestCopyOut_nid_no_patch(merged_url, padded.data(), size)) return ERROR_INVALID_VALUE;
+        const size_t relativeRequired = relativeLength + 1;
+        if (require && !GuestCopyOut_nid_no_patch(require, &relativeRequired, sizeof(relativeRequired))) return ERROR_INVALID_VALUE;
         return 0;
     }
 
@@ -389,8 +394,8 @@ int APS5_VABI sceHttpUriMerge(char* merged_url, const char* url, const char* rel
     const size_t slash = path.rfind('/');
     if (slash == std::string::npos) path.push_back('/');
     else path.erase(slash + 1);
-    if (relative_uri[0] == '/') path.clear();
-    path.append(relative_uri, std::min(relativeLength, URI_MAX_LENGTH - std::min(path.size(), URI_MAX_LENGTH)));
+    if (relativeCopy[0] == '/') path.clear();
+    path.append(relativeCopy, 0, std::min(relativeLength, URI_MAX_LENGTH - std::min(path.size(), URI_MAX_LENGTH)));
 
     std::string scheme(base.scheme), username(base.username), password(base.password), hostname(base.hostname);
     SceHttpUriElement element;
@@ -401,8 +406,14 @@ int APS5_VABI sceHttpUriMerge(char* merged_url, const char* url, const char* rel
     element.hostname = hostname.data();
     element.path = path.data();
     element.port = base.port;
-    return sceHttpUriBuild(merged_url, nullptr, prepare - (urlLength + relativeLength + 1), &element,
-        URI_BUILD_WITH_SCHEME | URI_BUILD_WITH_HOSTNAME | URI_BUILD_WITH_PORT | URI_BUILD_WITH_PATH | URI_BUILD_WITH_USERNAME | URI_BUILD_WITH_PASSWORD);
+    constexpr uint32_t buildOption = URI_BUILD_WITH_SCHEME | URI_BUILD_WITH_HOSTNAME | URI_BUILD_WITH_PORT | URI_BUILD_WITH_PATH | URI_BUILD_WITH_USERNAME | URI_BUILD_WITH_PASSWORD;
+    const size_t buildCapacity = prepare - (urlLength + relativeLength + 1);
+    size_t buildSize = 0;
+    if (const int result = sceHttpUriBuild(nullptr, &buildSize, buildCapacity, &element, buildOption); result != 0) return result;
+    if (buildCapacity < buildSize) return ERROR_OUT_OF_MEMORY;
+    std::string built(buildSize, '\0');
+    if (const int result = sceHttpUriBuild(built.data(), nullptr, buildSize, &element, buildOption); result != 0) return result;
+    return GuestCopyOut_nid_no_patch(merged_url, built.data(), buildSize) ? 0 : ERROR_INVALID_VALUE;
 }
 
 int APS5_VABI sceHttpUriParse(SceHttpUriElement* out, const char* src_url, void* pool, size_t* require, size_t prepare) {

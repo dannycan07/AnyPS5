@@ -731,6 +731,11 @@ int main(int argc, char** argv) {
     Require(sceHttpUriMerge(nullptr, nullptr, nullptr, &required, 0, 1) == invalidValue);
     Require(sceHttpUriMerge(merged, "http://[::1/", "./x", &required, sizeof(merged), 0) == invalidUrl);
     Require(sceHttpUriMerge(merged, "http://h:80a/a", "c", &required, sizeof(merged), 0) == invalidUrl);
+    Require(sceHttpUriMerge(merged, reinterpret_cast<const char*>(0x10), "./x", &required, sizeof(merged), 0) == invalidValue);
+    Require(sceHttpUriMerge(merged, base, reinterpret_cast<const char*>(0x10), &required, sizeof(merged), 0) == invalidValue);
+    Require(sceHttpUriMerge(merged, base, "./x", reinterpret_cast<std::size_t*>(0x10), sizeof(merged), 0) == invalidValue);
+    Require(sceHttpUriMerge(reinterpret_cast<char*>(0x10), base, "./x", &required, sizeof(merged), 0) == invalidValue);
+    Require(sceHttpUriMerge(reinterpret_cast<char*>(0x10), base, "http://bar.com/other", &required, sizeof(merged), 0) == invalidValue);
     Require(required == 123);
     CheckUriMergeAsMeasured();
 
