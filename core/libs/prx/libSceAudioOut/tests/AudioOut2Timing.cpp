@@ -369,6 +369,10 @@ void TestLowLatencyCallsRejectBadArguments() {
     errno = 73;
     Require(sceAudioOut2ContextQueryMemory(&params, reinterpret_cast<std::size_t*>(0x10)) == static_cast<int>(0x80260502));
     Require(errno == 73);
+    standardSize = sizeSentinel;
+    Require(sceAudioOut2ContextQueryMemory(reinterpret_cast<const AudioOut2ContextParam*>(0x10), &standardSize) == static_cast<int>(0x80260502));
+    Require(standardSize == sizeSentinel);
+    Require(errno == 73);
 
     const AudioOut2ContextHandle contextSentinel = 0x5A5A;
     AudioOut2ContextHandle context = contextSentinel;
