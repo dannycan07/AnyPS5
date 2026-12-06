@@ -723,8 +723,16 @@ int APS5_VABI getnameinfo_nid_postfix(const void* address, std::uint32_t length,
     if (error) return GuestError(error);
     if ((wantHost && std::strlen(resolvedHost) >= hostLength) ||
         (wantService && std::strlen(resolvedService) >= serviceLength)) return 14;
-    if (wantHost) std::memcpy(host, resolvedHost, std::strlen(resolvedHost) + 1);
-    if (wantService) std::memcpy(service, resolvedService, std::strlen(resolvedService) + 1);
+    const int savedErrno = errno;
+    if (wantHost && !GuestCopyOut_nid_no_patch(host, resolvedHost, std::strlen(resolvedHost) + 1)) {
+        errno = savedErrno;
+        return 4;
+    }
+    if (wantService && !GuestCopyOut_nid_no_patch(service, resolvedService, std::strlen(resolvedService) + 1)) {
+        errno = savedErrno;
+        return 4;
+    }
+    errno = savedErrno;
     return 0;
 }
 
