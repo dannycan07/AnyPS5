@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 
 static void Require(bool condition) {
     if (!condition) {
@@ -30,7 +31,19 @@ static void ExpectTooSmall(std::uint32_t address, std::size_t size) {
     Require(*__error_nid_postfix() == 40);
 }
 
+static void ExpectUnwritable(std::uint32_t address, std::size_t size) {
+    bool thrown = false;
+    try {
+        inet_neta_nid_postfix(address, reinterpret_cast<char*>(0x10), size);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    Require(thrown);
+}
+
 int main() {
+    ExpectUnwritable(0xc0a80100u, 64);
+    ExpectUnwritable(0u, 64);
     ExpectText(0x0a000000u, 64, "10");
     ExpectText(0xc0a80100u, 64, "192.168.1");
     ExpectText(0x7f000001u, 64, "127.1");
