@@ -1,4 +1,5 @@
 #include "prx/libSceSystemService/include/SystemService.hpp"
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -42,6 +43,10 @@ int main() {
     Require(sceAppMessagingClearEventFlag(5, 0x1) == 0);
     Require(sceAppMessagingTryGetEventFlag(0xf, &flags, 0) == 0 && flags == 0x4);
     Require(sceAppMessagingTryGetEventFlag(0xf, nullptr, 0) == static_cast<int>(0x80C50004));
+    errno = 1234;
+    Require(sceAppMessagingTryGetEventFlag(0x4, reinterpret_cast<std::uint64_t*>(0x10), 1) == static_cast<int>(0x80C50004));
+    Require(errno == 1234);
+    Require(sceAppMessagingTryGetEventFlag(0xf, &flags, 0) == 0 && flags == 0x4);
 
     std::puts("libSceSystemService AppMessaging tests passed");
 }

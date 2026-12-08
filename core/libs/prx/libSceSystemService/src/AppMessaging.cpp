@@ -1,9 +1,11 @@
 #include "prx/libSceSystemService/include/SystemService.hpp"
+#include <cerrno>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include "prx/libc/include/General.hpp"
 
 namespace {
 
@@ -63,7 +65,10 @@ int APS5_VABI sceAppMessagingTryGetEventFlag(std::uint64_t mask, std::uint64_t* 
     if (!flags) return AppMessagingNullPointer;
     std::lock_guard lock(flagMutex);
     const std::uint64_t value = eventFlags & mask;
-    *flags = value;
+    const int savedErrno = errno;
+    const bool copied = GuestCopyOut_nid_no_patch(flags, &value, sizeof(value));
+    errno = savedErrno;
+    if (!copied) return AppMessagingNullPointer;
     if (clear) eventFlags &= ~value;
     return 0;
 }
