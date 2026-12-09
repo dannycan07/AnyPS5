@@ -600,6 +600,11 @@ int APS5_VABI sceHttp2WaitAsync(int req_id, Http2AsyncResult* result, uint32_t* 
     Http2AsyncResult requested{};
     if (!Http2Guest::CopyIn(&requested, result, sizeof(requested))) return ERROR_NULL_POINTER;
     if (!Http2Guest::Store(result, requested)) return ERROR_NULL_POINTER;
+    std::uint32_t timeoutValue = 0;
+    if (timeout) {
+        if (!Http2Guest::CopyIn(&timeoutValue, timeout, sizeof(timeoutValue))) return ERROR_NULL_POINTER;
+        if (!Http2Guest::Store(timeout, timeoutValue)) return ERROR_NULL_POINTER;
+    }
     if (option || requested.reserved) return ERROR_INVALID_VALUE;
     std::shared_ptr<Http2AsyncState> state;
     {
@@ -611,14 +616,15 @@ int APS5_VABI sceHttp2WaitAsync(int req_id, Http2AsyncResult* result, uint32_t* 
     std::unique_lock lock(state->mutex);
     const auto available = [&] { return state->retired || !state->pending.empty(); };
     if (!available() && state->InFlight() == 0) return ERROR_NOT_CONNECTED;
-    if (timeout && *timeout == 0) {
+    if (timeout && timeoutValue == 0) {
         if (!available()) return ERROR_TIMEOUT;
     } else if (timeout) {
         if (!state->retired && state->pending.empty()) {
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(*timeout);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(timeoutValue);
             const bool ready = state->changed.wait_until(lock, deadline, available);
             const auto remaining = std::chrono::duration_cast<std::chrono::microseconds>(deadline - std::chrono::steady_clock::now());
-            *timeout = remaining.count() > 0 ? static_cast<std::uint32_t>(remaining.count()) : 0;
+            timeoutValue = remaining.count() > 0 ? static_cast<std::uint32_t>(remaining.count()) : 0;
+            if (!Http2Guest::Store(timeout, timeoutValue)) return ERROR_NULL_POINTER;
             if (!ready) return ERROR_TIMEOUT;
         }
     } else {

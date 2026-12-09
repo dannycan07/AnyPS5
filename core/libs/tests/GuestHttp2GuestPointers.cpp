@@ -706,6 +706,15 @@ int main() {
     RequireErrno(sceHttp2WaitAsync(request, const_cast<Http2AsyncResult*>(&readOnlyResult), nullptr, nullptr), nullPointer);
     Require(readOnlyResult.req_id == 99 && readOnlyResult.event_type == 99 && readOnlyResult.result == 99);
     Http2AsyncResult completed{};
+    RequireErrno(sceHttp2WaitAsync(request, &completed, reinterpret_cast<std::uint32_t*>(0x10), nullptr), nullPointer);
+    static const std::uint32_t readOnlyTimeout = 1000;
+    RequireErrno(sceHttp2WaitAsync(request, &completed, const_cast<std::uint32_t*>(&readOnlyTimeout), nullptr), nullPointer);
+    Require(readOnlyTimeout == 1000);
+    std::uint32_t timeoutValue = 5000000;
+    Require(sceHttp2WaitAsync(request, &completed, &timeoutValue, nullptr) == 0);
+    Require(timeoutValue <= 5000000);
+    Require(completed.req_id == request);
+    Require(sceHttp2SendRequestAsync(request, nullptr, 0, nullptr, nullptr) == 0);
     Require(sceHttp2WaitAsync(request, &completed, nullptr, nullptr) == 0);
     Require(completed.req_id == request);
 #ifdef _WIN32
