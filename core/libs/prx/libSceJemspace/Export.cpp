@@ -249,7 +249,10 @@ int APS5_VABI sceJemspacePosixMemalign(void* p, void** allocation, std::size_t a
     if (!value) {
         return 12;
     }
-    *allocation = value;
+    if (!GuestCopyOut_nid_no_patch(allocation, &value, sizeof(value))) {
+        anyps5_jemspace_free(value);
+        return 22;
+    }
     return 0;
 }
 std::size_t APS5_VABI sceJemspaceMallocUsableSize(const void* allocation) {

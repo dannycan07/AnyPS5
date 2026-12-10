@@ -5,6 +5,7 @@
 #include "prx/libc/include/ApplicationHeap.hpp"
 #include "prx/libc/include/general/VabiMacros.hpp"
 #include <array>
+#include <cerrno>
 #include <barrier>
 #include <cstddef>
 #include <cstdint>
@@ -107,6 +108,12 @@ void CheckAllocationOperations(void* space) {
                 "POSIX alignment must reject zero and non-power-of-two arguments");
         Require(pointer == reinterpret_cast<void*>(std::uintptr_t{0x1234}),
                 "An invalid POSIX alignment must preserve the output pointer");
+    }
+    {
+        errno = 77;
+        Require(sceJemspacePosixMemalign(space, reinterpret_cast<void**>(std::uintptr_t{0x10}), 16, 64) == 22,
+                "An unwritable POSIX output pointer must return the invalid argument error");
+        Require(errno == 77, "An unwritable POSIX output pointer must preserve errno");
     }
     for (const std::size_t alignment : {1U, 2U, 4U, 16U, 4096U}) {
         pointer = nullptr;
