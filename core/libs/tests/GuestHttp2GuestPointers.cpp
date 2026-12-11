@@ -362,6 +362,7 @@ void UnmappedSendRequest(int tmpl) {
     RequireErrno(sceHttp2SendRequest(request, unmapped, 8), invalidValue);
     RequireErrno(sceHttp2SendRequestAsync(request, unmapped, 8, nullptr, nullptr), invalidValue);
     std::array<char, 8> payload{'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'};
+    RequireErrno(sceHttp2SendRequestAsync(request, payload.data(), payload.size(), reinterpret_cast<Http2AsyncOption*>(0x10), nullptr), invalidValue);
     Require(sceHttp2SendRequest(request, payload.data(), payload.size()) == 0);
     Require(sceHttp2DeleteRequest(request) == 0);
 }

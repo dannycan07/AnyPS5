@@ -444,8 +444,12 @@ int APS5_VABI sceHttp2SendRequest(int req_id, const void* post_data, size_t size
 int APS5_VABI sceHttp2SendRequestAsync(int req_id, const void* post_data, size_t size, Http2AsyncOption* kqueue_option, void* option) {
     (void)option;
     if (!post_data && size) return ERROR_NULL_POINTER;
-    const std::optional<Http2AsyncOption> async = kqueue_option
-        ? std::optional<Http2AsyncOption>(*kqueue_option) : std::nullopt;
+    std::optional<Http2AsyncOption> async;
+    if (kqueue_option) {
+        Http2AsyncOption copiedOption{};
+        if (!Http2Guest::CopyIn(&copiedOption, kqueue_option, sizeof(copiedOption))) return ERROR_INVALID_VALUE;
+        async = copiedOption;
+    }
     std::shared_ptr<Http2AsyncState> state;
     if (std::getenv("APS5_NET_DISCONNECTED") != nullptr) {
         const auto request = Transport(req_id, true, &state, true);
