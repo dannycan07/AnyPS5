@@ -2,6 +2,7 @@
 #include "prx/libSceAudioOut/include/InventoryExports.hpp"
 #include "SceTypes.hpp"
 #include "prx/libc/include/Shutdown.hpp"
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -130,6 +131,27 @@ void TestAudioOut2LoPortSetAttributesExAndPortAttributes() {
     Require(sceAudioOut2PortSetAttributesEx(port, &attrVol, 1) == audioOut2ErrorInvalidHandle);
 }
 
+void TestAudioOut2ContextSetAttributesUnreadableArray() {
+    AudioOut2ContextParam ctxParams{};
+    Require(sceAudioOut2ContextResetParam(&ctxParams) == 0);
+
+    size_t memorySize = 0;
+    Require(sceAudioOut2ContextQueryMemory(&ctxParams, &memorySize) == 0);
+
+    std::vector<std::uint8_t> contextBuffer(memorySize);
+    AudioOut2ContextHandle ctx = 0;
+    Require(sceAudioOut2ContextCreate(&ctxParams, contextBuffer.data(), memorySize, &ctx) == 0);
+
+    const auto* unreadable = reinterpret_cast<const AudioOut2Attribute*>(0x10);
+    errno = 1234;
+    Require(sceAudioOut2ContextSetAttributes(ctx, unreadable, 1) == audioOut2ErrorInvalidParam);
+    Require(errno == 1234);
+    Require(sceAudioOut2LoContextSetAttributes(ctx, unreadable, 1) == audioOut2ErrorInvalidParam);
+    Require(sceAudioOut2ContextSetAttributes(ctx, unreadable, 0) == 0);
+
+    Require(sceAudioOut2ContextDestroy(ctx) == 0);
+}
+
 } // namespace
 
 int main() {
@@ -137,6 +159,7 @@ int main() {
 
     TestAudioOut2Set3DLatencyValidation();
     TestAudioOut2LoPortSetAttributesExAndPortAttributes();
+    TestAudioOut2ContextSetAttributesUnreadableArray();
 
     LibcRunShutdown_nid_postfix();
     return 0;
